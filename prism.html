@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Prism — Projection Mapping</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
+
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#090909;
+  --panel:#0f0f0f;
+  --border:#1c1c1c;
+  --border2:#242424;
+  --text:#c8c8c8;
+  --muted:#484848;
+  --dim:#282828;
+  --accent:#7857ff;
+  --accent-dim:#3d2e8a;
+  --accent-glow:rgba(120,87,255,.15);
+  --red:#e05555;
+  --mono:'DM Mono',monospace;
+}
+html,body{height:100%;overflow:hidden}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:'DM Sans',sans-serif;
+  font-size:13px;
+  -webkit-font-smoothing:antialiased;
+  user-select:none;
+}
+
+/* ── OUTPUT MODE ────────────────────────── */
+body.output-mode{background:#000;overflow:hidden}
+#output-canvas{position:fixed;inset:0;width:100%;height:100%;display:none}
+.output-hint{
+  position:fixed;top:18px;left:50%;transform:translateX(-50%);
+  background:rgba(0,0,0,.85);border:1px solid #1e1e1e;
+  color:#555;font-size:11px;font-family:var(--mono);letter-spacing:.5px;
+  padding:7px 18px;border-radius:3px;pointer-events:none;
+  transition:opacity 1.2s ease;
+}
+
+/* ── EDITOR LAYOUT ──────────────────────── */
+#editor{display:flex;flex-direction:column;height:100vh}
+
+/* Header */
+.header{
+  height:44px;background:var(--panel);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 12px;gap:6px;flex-shrink:0;
+}
+.logo{
+  font-size:14px;font-weight:600;color:#fff;letter-spacing:-.3px;
+  display:flex;align-items:center;gap:1px;margin-right:6px;
+}
+.logo-dot{color:var(--accent);font-size:18px;line-height:1;margin-bottom:1px}
+.sep{width:1px;height:16px;background:var(--border2);margin:0 4px}
+.spacer{flex:1}
+
+/* Panels */
+.main{display:flex;flex:1;overflow:hidden}
+.left-panel{
+  width:192px;background:var(--panel);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;flex-shrink:0;
+}
+.right-panel{
+  width:224px;background:var(--panel);border-left:1px solid var(--border);
+  display:flex;flex-direction:column;flex-shrink:0;overflow-y:auto;
+}
+.canvas-area{
+  flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  background:var(--bg);gap:9px;position:relative;overflow:hidden;
+}
+
+/* Panel headers */
+.phead{
+  padding:9px 12px 7px;
+  font-size:9px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;
+  color:var(--muted);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;flex-shrink:0;
+}
+.phead span{flex:1}
+
+/* Surface list */
+.surf-list{flex:1;overflow-y:auto}
+.surf-empty{
+  padding:20px 14px;color:var(--muted);font-size:11px;
+  line-height:1.7;text-align:center;
+}
+.surf-item{
+  display:flex;align-items:center;gap:8px;
+  padding:7px 12px;cursor:pointer;
+  border-left:2px solid transparent;
+  transition:background .07s;position:relative;
+}
+.surf-item:hover{background:rgba(255,255,255,.03)}
+.surf-item.active{background:rgba(255,255,255,.04)}
+.surf-dot{
+  width:7px;height:7px;border-radius:50%;flex-shrink:0;
+  transition:opacity .2s;
+}
+.surf-label{
+  flex:1;font-size:12px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;
+  transition:opacity .2s;
+}
+.surf-vis{
+  width:14px;text-align:center;font-size:9px;
+  color:var(--dim);cursor:pointer;flex-shrink:0;
+  transition:color .15s;
+}
+.surf-vis:hover{color:var(--muted)}
+.surf-item.active .surf-vis{color:var(--muted)}
+
+/* Preview canvas */
+#preview-canvas{
+  display:block;cursor:crosshair;
+  border-radius:3px;
+  box-shadow:0 0 0 1px var(--border),0 12px 48px rgba(0,0,0,.6);
+}
+.canvas-meta{
+  font-family:var(--mono);font-size:10px;color:var(--muted);
+  letter-spacing:.3px;
+}
+
+/* Right panel sections */
+.section{
+  padding:13px;border-bottom:1px solid var(--border);
+}
+.section:last-child{border-bottom:none}
+.slabel{
+  font-size:9px;font-weight:600;letter-spacing:1.1px;text-transform:uppercase;
+  color:var(--muted);margin-bottom:10px;
+}
+.row{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.row:last-child{margin-bottom:0}
+.row label{color:var(--muted);flex:1;font-size:12px}
+.mono{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.corner-grid{
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:4px;margin-top:2px;
+}
+.corner-coord{
+  font-family:var(--mono);font-size:10px;color:var(--muted);
+  background:var(--dim);border-radius:2px;padding:3px 6px;
+  line-height:1.5;
+}
+.corner-coord span{color:#666;margin-right:2px;font-size:9px}
+.props-empty{
+  padding:24px 14px;color:var(--muted);
+  font-size:12px;line-height:1.8;text-align:center;
+}
+
+/* Buttons */
+.btn{
+  padding:5px 11px;background:var(--dim);border:1px solid var(--border2);
+  color:var(--text);border-radius:3px;cursor:pointer;font-size:12px;
+  font-family:'DM Sans',sans-serif;display:inline-flex;align-items:center;
+  gap:5px;transition:background .1s,border-color .1s;white-space:nowrap;
+}
+.btn:hover{background:#2e2e2e;border-color:#323232}
+.btn-xs{padding:4px 9px;font-size:11px}
+.btn-sm{padding:5px 10px;font-size:12px}
+.btn-full{width:100%;justify-content:center}
+.btn-accent{background:var(--accent-dim);border-color:var(--accent);color:#d0c8ff}
+.btn-accent:hover{background:var(--accent);border-color:#9070ff;color:#fff}
+.btn-danger{color:var(--red);border-color:var(--border)}
+.btn-danger:hover{background:#1e1010;border-color:#3a2020}
+
+/* Form elements */
+select{
+  background:var(--dim);border:1px solid var(--border2);
+  color:var(--text);padding:5px 8px;border-radius:3px;
+  font-size:12px;width:100%;cursor:pointer;font-family:'DM Sans',sans-serif;
+}
+input[type=text]{
+  background:var(--dim);border:1px solid var(--border2);
+  color:var(--text);padding:5px 8px;border-radius:3px;
+  font-size:12px;width:100%;outline:none;font-family:'DM Sans',sans-serif;
+  transition:border-color .15s;
+}
+input[type=text]:focus{border-color:var(--accent-dim)}
+input[type=range]{
+  width:100%;accent-color:var(--accent);cursor:pointer;
+  height:3px;background:var(--dim);border-radius:2px;
+}
+input[type=color]{
+  width:30px;height:26px;border:1px solid var(--border2);
+  border-radius:3px;background:var(--dim);cursor:pointer;padding:2px;
+  flex-shrink:0;
+}
+.pct{
+  font-family:var(--mono);font-size:10px;color:var(--muted);
+  width:28px;text-align:right;flex-shrink:0;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:3px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+</style>
+</head>
+<body>
+<!-- OUTPUT CANVAS (used in both modes) -->
+<canvas id="output-canvas"></canvas>
+
+<!-- EDITOR UI -->
+<div id="editor" style="display:none">
+  <div class="header">
+    <div class="logo">Prism<span class="logo-dot">·</span></div>
+    <div class="sep"></div>
+    <button class="btn btn-xs" id="btn-add">+ Surface</button>
+    <button class="btn btn-xs btn-danger" id="btn-del">Delete</button>
+    <div class="sep"></div>
+    <button class="btn btn-xs" id="btn-save">Save</button>
+    <button class="btn btn-xs" id="btn-load">Load</button>
+    <input type="file" id="file-load" accept=".json" style="display:none">
+    <div class="spacer"></div>
+    <button class="btn btn-xs" id="btn-res" style="color:var(--muted);font-family:var(--mono);font-size:10px;letter-spacing:.3px">1920 × 1080</button>
+    <button class="btn btn-xs btn-accent" id="btn-launch">▶ Launch Output</button>
+  </div>
+  <div class="main">
+    <div class="left-panel">
+      <div class="phead"><span>Surfaces</span></div>
+      <div class="surf-list" id="surf-list"></div>
+    </div>
+    <div class="canvas-area">
+      <canvas id="preview-canvas"></canvas>
+      <div class="canvas-meta" id="canvas-meta">1920 × 1080</div>
+    </div>
+    <div class="right-panel" id="right-panel"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ════════════════════════════════════════════════
+// MATH — HOMOGRAPHY
+// ════════════════════════════════════════════════
+function gaussElim(A, b) {
+  const n = A.length;
+  const M = A.map((row, i) => [...row, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let mx = c;
+    for (let r = c + 1; r < n; r++)
+      if (Math.abs(M[r][c]) > Math.abs(M[mx][c])) mx = r;
+    [M[c], M[mx]] = [M[mx], M[c]];
+    for (let r = c + 1; r < n; r++) {
+      const f = M[r][c] / M[c][c];
+      for (let j = c; j <= n; j++) M[r][j] -= f * M[c][j];
+    }
+  }
+  const x = new Array(n).fill(0);
+  for (let r = n - 1; r >= 0; r--) {
+    x[r] = M[r][n];
+    for (let j = r + 1; j < n; j++) x[r] -= M[r][j] * x[j];
+    x[r] /= M[r][r];
+  }
+  return x;
+}
+
+// Compute 3×3 homography (flat 9-element, row-major) mapping src→dst
+// src, dst: array of 4 [x,y] pairs
+function computeH(src, dst) {
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) {
+    const [u, v] = src[i], [x, y] = dst[i];
+    A.push([-u, -v, -1,  0,  0,  0, x*u, x*v]); b.push(-x);
+    A.push([ 0,  0,  0, -u, -v, -1, y*u, y*v]); b.push(-y);
+  }
+  const h = gaussElim(A, b);
+  return [...h, 1]; // h[8] = 1 (normalised)
+}
+
+// ════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════
+const PALETTE = [
+  '#f43f5e','#fb923c','#facc15','#4ade80',
+  '#22d3ee','#818cf8','#e879f9','#f472b6'
+];
+let nextColorIdx = 0, nextSurfNum = 1;
+
+const state = {
+  surfaces: [],       // ordered bottom→top
+  selectedId: null,
+  res: { w: 1920, h: 1080 },
+  outputWin: null,
+};
+
+// Shared object the output window can read via window.opener
+window.__prism = {
+  surfaces: state.surfaces,   // same array reference
+  res: state.res,
+  vids: {},                   // id → HTMLVideoElement
+  imgs: {},                   // id → HTMLImageElement
+};
+
+function uid() { return Math.random().toString(36).slice(2, 9); }
+
+function makeSurface() {
+  const { w, h } = state.res;
+  const cx = w / 2, cy = h / 2, hw = 220, hh = 160;
+  return {
+    id: uid(),
+    name: `Surface ${nextSurfNum++}`,
+    color: PALETTE[nextColorIdx++ % PALETTE.length],
+    corners: [
+      [cx - hw, cy - hh], [cx + hw, cy - hh],
+      [cx + hw, cy + hh], [cx - hw, cy + hh],
+    ],
+    source: { type: 'color', color: '#1a0a5e' },
+    opacity: 1,
+    visible: true,
+  };
+}
+
+// ════════════════════════════════════════════════
+// EDITOR
+// ════════════════════════════════════════════════
+let pCvs, pCtx, scale = 1;
+let drag = null;
+
+function initEditor() {
+  pCvs = document.getElementById('preview-canvas');
+  pCtx = pCvs.getContext('2d');
+
+  window.addEventListener('resize', resizeCvs);
+  setTimeout(resizeCvs, 50);
+
+  pCvs.addEventListener('mousedown', onMD);
+  pCvs.addEventListener('mousemove', onMM);
+  pCvs.addEventListener('mouseup',   onMU);
+  pCvs.addEventListener('mouseleave',onMU);
+
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (document.activeElement.tagName !== 'INPUT') deleteSel();
+    }
+    if (e.key === 'Escape') selectSurf(null);
+  });
+
+  setupToolbar();
+  renderList();
+  renderProps();
+
+  // Continuous RAF — drives preview video frames
+  (function loop() { drawPreview(); requestAnimationFrame(loop); })();
+}
+
+// ── RESIZE ──────────────────────────────────────
+function resizeCvs() {
+  const wrap = pCvs.parentElement;
+  const aw = wrap.clientWidth - 64, ah = wrap.clientHeight - 56;
+  scale = Math.min(aw / state.res.w, ah / state.res.h);
+  pCvs.width  = Math.round(state.res.w * scale);
+  pCvs.height = Math.round(state.res.h * scale);
+  drawPreview();
+}
+
+// ── COORD HELPERS ────────────────────────────────
+function toP(x, y)   { return [x * scale, y * scale]; }
+function fromP(x, y) { return [x / scale, y / scale]; }
+function evPos(e) {
+  const r = pCvs.getBoundingClientRect();
+  return [e.clientX - r.left, e.clientY - r.top];
+}
+
+// ── DRAW ─────────────────────────────────────────
+function drawPreview() {
+  const ctx = pCtx, cw = pCvs.width, ch = pCvs.height;
+  ctx.clearRect(0, 0, cw, ch);
+  ctx.fillStyle = '#060606';
+  ctx.fillRect(0, 0, cw, ch);
+
+  // Subtle grid
+  ctx.strokeStyle = 'rgba(255,255,255,.03)';
+  ctx.lineWidth = 1;
+  const gs = Math.round(state.res.w / 8 * scale);
+  for (let x = 0; x < cw; x += gs) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,ch); ctx.stroke(); }
+  for (let y = 0; y < ch; y += gs) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(cw,y); ctx.stroke(); }
+
+  if (state.surfaces.length === 0) {
+    ctx.fillStyle = 'rgba(255,255,255,.12)';
+    ctx.font = '12px DM Sans, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Click  + Surface  to begin', cw / 2, ch / 2);
+    ctx.textAlign = 'left';
+    return;
+  }
+
+  for (const s of state.surfaces) {
+    if (!s.visible) continue;
+    const isSel = s.id === state.selectedId;
+
+    ctx.save();
+    ctx.globalAlpha = s.opacity;
+    buildPath(ctx, s);
+
+    // Fill
+    const sh = window.__prism;
+    if (s.source.type === 'color') {
+      ctx.fillStyle = s.source.color;
+      ctx.fill();
+    } else {
+      const el = s.source.type === 'video' ? sh.vids[s.id] : sh.imgs[s.id];
+      const ready = el && (s.source.type === 'image' ? el.complete : el.readyState >= 2);
+      if (ready) {
+        ctx.save();
+        buildPath(ctx, s); ctx.clip();
+        const xs = s.corners.map(c=>c[0]), ys = s.corners.map(c=>c[1]);
+        const x0=Math.min(...xs),y0=Math.min(...ys),x1=Math.max(...xs),y1=Math.max(...ys);
+        ctx.drawImage(el, x0*scale, y0*scale, (x1-x0)*scale, (y1-y0)*scale);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#111';
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // Outline
+    buildPath(ctx, s);
+    ctx.strokeStyle = isSel ? s.color : s.color + '55';
+    ctx.lineWidth = isSel ? 1.5 : .8;
+    ctx.stroke();
+
+    // Handles
+    for (let i = 0; i < 4; i++) {
+      const [hx, hy] = toP(...s.corners[i]);
+      ctx.beginPath();
+      ctx.arc(hx, hy, isSel ? 5.5 : 3, 0, Math.PI * 2);
+      if (isSel) {
+        ctx.fillStyle = '#fff';
+        ctx.fill();
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = s.color + '77';
+        ctx.fill();
+      }
+    }
+  }
+}
+
+function buildPath(ctx, s) {
+  ctx.beginPath();
+  ctx.moveTo(...toP(...s.corners[0]));
+  for (let i = 1; i < 4; i++) ctx.lineTo(...toP(...s.corners[i]));
+  ctx.closePath();
+}
+
+// ── HIT TESTING ──────────────────────────────────
+function hitHandle(px, py) {
+  const R2 = 12 * 12;
+  for (let si = state.surfaces.length - 1; si >= 0; si--) {
+    const s = state.surfaces[si];
+    for (let ci = 0; ci < 4; ci++) {
+      const [hx, hy] = toP(...s.corners[ci]);
+      const dx = px - hx, dy = py - hy;
+      if (dx*dx + dy*dy < R2) return { sid: s.id, ci };
+    }
+  }
+  return null;
+}
+
+function hitSurf(px, py) {
+  for (let si = state.surfaces.length - 1; si >= 0; si--) {
+    const s = state.surfaces[si];
+    const p = new Path2D();
+    p.moveTo(...toP(...s.corners[0]));
+    for (let i = 1; i < 4; i++) p.lineTo(...toP(...s.corners[i]));
+    p.closePath();
+    if (pCtx.isPointInPath(p, px, py)) return s.id;
+  }
+  return null;
+}
+
+// ── MOUSE EVENTS ─────────────────────────────────
+function onMD(e) {
+  const [px, py] = evPos(e);
+  const h = hitHandle(px, py);
+  if (h) {
+    drag = { type: 'corner', sid: h.sid, ci: h.ci };
+    selectSurf(h.sid);
+  } else {
+    const sid = hitSurf(px, py);
+    if (sid) {
+      const s = state.surfaces.find(s => s.id === sid);
+      drag = { type: 'move', sid, mp: [px, py], sc: s.corners.map(c => [...c]) };
+      selectSurf(sid);
+    } else {
+      selectSurf(null);
+    }
+  }
+}
+
+function onMM(e) {
+  if (!drag) return;
+  const [px, py] = evPos(e);
+  const s = state.surfaces.find(s => s.id === drag.sid);
+  if (!s) return;
+  if (drag.type === 'corner') {
+    const [ox, oy] = fromP(px, py);
+    s.corners[drag.ci] = [
+      Math.max(0, Math.min(state.res.w, ox)),
+      Math.max(0, Math.min(state.res.h, oy)),
+    ];
+    // Update corner readout live
+    const el = document.getElementById(`coord-${drag.ci}`);
+    if (el) el.textContent = `${Math.round(s.corners[drag.ci][0])}, ${Math.round(s.corners[drag.ci][1])}`;
+  } else {
+    const [ddx, ddy] = fromP(px - drag.mp[0], py - drag.mp[1]);
+    s.corners = drag.sc.map(([cx, cy]) => [cx + ddx, cy + ddy]);
+  }
+}
+
+function onMU() { drag = null; }
+
+// ── SELECT ───────────────────────────────────────
+function selectSurf(id) {
+  state.selectedId = id;
+  renderList();
+  renderProps();
+}
+
+// ── SURFACE LIST ─────────────────────────────────
+function renderList() {
+  const el = document.getElementById('surf-list');
+  el.innerHTML = '';
+  if (state.surfaces.length === 0) {
+    el.innerHTML = '<div class="surf-empty">No surfaces yet.</div>';
+    return;
+  }
+  // Top of list = top layer (last in array)
+  for (let i = state.surfaces.length - 1; i >= 0; i--) {
+    const s = state.surfaces[i];
+    const isSel = s.id === state.selectedId;
+    const div = document.createElement('div');
+    div.className = 'surf-item' + (isSel ? ' active' : '');
+    div.style.borderLeftColor = isSel ? s.color : 'transparent';
+    div.innerHTML = `
+      <div class="surf-dot" style="background:${s.color};opacity:${s.visible ? 1 : .25}"></div>
+      <div class="surf-label" style="opacity:${s.visible ? 1 : .35}">${s.name}</div>
+      <div class="surf-vis" data-id="${s.id}" title="${s.visible ? 'Hide' : 'Show'}">${s.visible ? '●' : '○'}</div>
+    `;
+    div.addEventListener('click', ev => {
+      if (ev.target.classList.contains('surf-vis')) {
+        s.visible = !s.visible;
+        renderList();
+      } else {
+        selectSurf(s.id);
+      }
+    });
+    el.appendChild(div);
+  }
+}
+
+// ── PROPERTIES ───────────────────────────────────
+function renderProps() {
+  const panel = document.getElementById('right-panel');
+  const s = state.surfaces.find(s => s.id === state.selectedId);
+  if (!s) {
+    panel.innerHTML = '<div class="props-empty">Select a surface to edit its properties.</div>';
+    return;
+  }
+  const sh = window.__prism;
+
+  panel.innerHTML = `
+    <div class="section">
+      <div class="slabel">Name</div>
+      <input type="text" id="p-name" value="${s.name}">
+    </div>
+    <div class="section">
+      <div class="slabel">Opacity</div>
+      <div class="row">
+        <input type="range" id="p-opacity" min="0" max="1" step=".01" value="${s.opacity}" style="flex:1">
+        <span class="pct" id="p-pct">${Math.round(s.opacity*100)}%</span>
+      </div>
+    </div>
+    <div class="section">
+      <div class="slabel">Source</div>
+      <div class="row"><select id="p-type">
+        <option value="color"${s.source.type==='color'?' selected':''}>Solid colour</option>
+        <option value="video"${s.source.type==='video'?' selected':''}>Video file</option>
+        <option value="image"${s.source.type==='image'?' selected':''}>Image file</option>
+      </select></div>
+      <div id="src-opts"></div>
+    </div>
+    <div class="section">
+      <div class="slabel">Corners</div>
+      <div class="corner-grid">
+        ${['↖','↗','↘','↙'].map((arrow, i) => `
+          <div class="corner-coord">
+            <span>${arrow}</span>
+            <span id="coord-${i}">${Math.round(s.corners[i][0])}, ${Math.round(s.corners[i][1])}</span>
+          </div>`).join('')}
+      </div>
+    </div>
+    <div class="section">
+      <button class="btn btn-sm btn-full" id="p-reset">↺ Reset to centre</button>
+    </div>
+  `;
+
+  renderSrcOpts(s);
+
+  document.getElementById('p-name').addEventListener('change', e => {
+    s.name = e.target.value || s.name;
+    renderList();
+  });
+  document.getElementById('p-opacity').addEventListener('input', e => {
+    s.opacity = parseFloat(e.target.value);
+    document.getElementById('p-pct').textContent = Math.round(s.opacity * 100) + '%';
+  });
+  document.getElementById('p-type').addEventListener('change', e => {
+    s.source = { type: e.target.value, color: '#1a0a5e' };
+    renderSrcOpts(s);
+  });
+  document.getElementById('p-reset').addEventListener('click', () => {
+    const { w, h } = state.res;
+    const cx = w/2, cy = h/2, hw = 220, hh = 160;
+    s.corners = [[cx-hw,cy-hh],[cx+hw,cy-hh],[cx+hw,cy+hh],[cx-hw,cy+hh]];
+    renderProps();
+  });
+}
+
+function renderSrcOpts(s) {
+  const el = document.getElementById('src-opts');
+  if (!el) return;
+  const sh = window.__prism;
+
+  if (s.source.type === 'color') {
+    el.innerHTML = `
+      <div class="row">
+        <label>Colour</label>
+        <input type="color" id="p-col" value="${s.source.color || '#1a0a5e'}">
+      </div>
+    `;
+    document.getElementById('p-col').addEventListener('input', e => { s.source.color = e.target.value; });
+
+  } else if (s.source.type === 'video') {
+    const has = !!sh.vids[s.id];
+    el.innerHTML = `
+      <div class="row">
+        <button class="btn btn-sm btn-full" id="p-pickvid">${has ? '↺ Change video' : '+ Pick video'}</button>
+      </div>
+      ${has ? `
+        <div class="mono" style="margin-bottom:8px;color:#383838">Loaded — loops automatically</div>
+        <div class="row">
+          <button class="btn btn-xs" id="p-pp" style="flex:1">⏸ Pause</button>
+          <button class="btn btn-xs" id="p-mute" style="flex:1">🔊 Audio</button>
+        </div>` : ''}
+      <input type="file" id="f-vid" accept="video/*" style="display:none">
+    `;
+    document.getElementById('p-pickvid').addEventListener('click', () => document.getElementById('f-vid').click());
+    document.getElementById('f-vid').addEventListener('change', e => {
+      const file = e.target.files[0]; if (!file) return;
+      const url = URL.createObjectURL(file);
+      if (sh.vids[s.id]) { sh.vids[s.id].pause(); URL.revokeObjectURL(sh.vids[s.id].src); }
+      const vid = Object.assign(document.createElement('video'), { src: url, loop: true, muted: false });
+      vid.play().catch(() => {});
+      sh.vids[s.id] = vid;
+      renderProps();
+    });
+    if (has) {
+      const vid = sh.vids[s.id];
+      document.getElementById('p-pp').addEventListener('click', e => {
+        vid.paused ? vid.play() : vid.pause();
+        e.target.textContent = vid.paused ? '▶ Play' : '⏸ Pause';
+      });
+      document.getElementById('p-mute').addEventListener('click', e => {
+        vid.muted = !vid.muted;
+        e.target.textContent = vid.muted ? '🔇 Muted' : '🔊 Audio';
+      });
+    }
+
+  } else if (s.source.type === 'image') {
+    const has = !!sh.imgs[s.id];
+    el.innerHTML = `
+      <div class="row">
+        <button class="btn btn-sm btn-full" id="p-pickimg">${has ? '↺ Change image' : '+ Pick image'}</button>
+      </div>
+      <input type="file" id="f-img" accept="image/*" style="display:none">
+    `;
+    document.getElementById('p-pickimg').addEventListener('click', () => document.getElementById('f-img').click());
+    document.getElementById('f-img').addEventListener('change', e => {
+      const file = e.target.files[0]; if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image(); img.src = url;
+      img.onload = () => { sh.imgs[s.id] = img; renderProps(); };
+    });
+  }
+}
+
+// ── TOOLBAR ──────────────────────────────────────
+function setupToolbar() {
+  document.getElementById('btn-add').addEventListener('click', () => {
+    const s = makeSurface();
+    state.surfaces.push(s);
+    selectSurf(s.id);
+    renderList();
+  });
+
+  document.getElementById('btn-del').addEventListener('click', deleteSel);
+
+  document.getElementById('btn-save').addEventListener('click', () => {
+    const data = {
+      res: state.res,
+      surfaces: state.surfaces.map(s => ({
+        id: s.id, name: s.name, color: s.color,
+        corners: s.corners, opacity: s.opacity, visible: s.visible,
+        source: { type: s.source.type, color: s.source.color },
+      })),
+    };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    a.download = 'prism-layout.json';
+    a.click();
+  });
+
+  document.getElementById('btn-load').addEventListener('click', () =>
+    document.getElementById('file-load').click());
+
+  document.getElementById('file-load').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = ev => {
+      try {
+        const data = JSON.parse(ev.target.result);
+        Object.assign(state.res, data.res || { w: 1920, h: 1080 });
+        window.__prism.res = state.res;
+        state.surfaces.length = 0;
+        window.__prism.vids = {};
+        window.__prism.imgs = {};
+        for (const s of data.surfaces || []) {
+          state.surfaces.push({ ...s, opacity: s.opacity ?? 1, visible: s.visible ?? true });
+        }
+        state.selectedId = null;
+        document.getElementById('btn-res').textContent = `${state.res.w} × ${state.res.h}`;
+        document.getElementById('canvas-meta').textContent = `${state.res.w} × ${state.res.h}`;
+        resizeCvs();
+        renderList();
+        renderProps();
+      } catch { alert('Invalid layout file.'); }
+    };
+    r.readAsText(f);
+    e.target.value = '';
+  });
+
+  document.getElementById('btn-res').addEventListener('click', () => {
+    const opts = [
+      { l: '1920 × 1080', w: 1920, h: 1080 },
+      { l: '1280 × 720',  w: 1280, h: 720  },
+      { l: '1024 × 768',  w: 1024, h: 768  },
+      { l: '3840 × 2160', w: 3840, h: 2160 },
+    ];
+    const choice = prompt(
+      'Select output resolution:\n\n' +
+      opts.map((o, i) => `  ${i + 1}.  ${o.l}`).join('\n') +
+      '\n\nEnter number (1–4):'
+    );
+    const n = parseInt(choice) - 1;
+    if (n >= 0 && n < opts.length) {
+      Object.assign(state.res, opts[n]);
+      window.__prism.res = state.res;
+      document.getElementById('btn-res').textContent = opts[n].l;
+      document.getElementById('canvas-meta').textContent = opts[n].l;
+      resizeCvs();
+    }
+  });
+
+  document.getElementById('btn-launch').addEventListener('click', launchOutput);
+}
+
+function deleteSel() {
+  if (!state.selectedId) return;
+  const idx = state.surfaces.findIndex(s => s.id === state.selectedId);
+  if (idx < 0) return;
+  const id = state.selectedId;
+  if (window.__prism.vids[id]) { window.__prism.vids[id].pause(); delete window.__prism.vids[id]; }
+  delete window.__prism.imgs[id];
+  state.surfaces.splice(idx, 1);
+  state.selectedId = null;
+  renderList();
+  renderProps();
+}
+
+// ── OUTPUT LAUNCH ────────────────────────────────
+function launchOutput() {
+  if (state.outputWin && !state.outputWin.closed) { state.outputWin.focus(); return; }
+  const url = location.href.split('#')[0] + '#output';
+  state.outputWin = window.open(url, 'prism-output');
+  const btn = document.getElementById('btn-launch');
+  btn.textContent = '⏺ Output Running';
+  btn.classList.add('btn-accent');
+  const check = setInterval(() => {
+    if (!state.outputWin || state.outputWin.closed) {
+      clearInterval(check);
+      state.outputWin = null;
+      btn.textContent = '▶ Launch Output';
+    }
+  }, 1000);
+}
+
+// ════════════════════════════════════════════════
+// OUTPUT WINDOW
+// ════════════════════════════════════════════════
+function initOutput() {
+  const canvas = document.getElementById('output-canvas');
+
+  // Drag-to-projector hint
+  const hint = Object.assign(document.createElement('div'), { className: 'output-hint' });
+  hint.textContent = 'Drag this window to your projector display → press F11 to go fullscreen';
+  document.body.appendChild(hint);
+  setTimeout(() => { hint.style.opacity = '0'; }, 4500);
+  setTimeout(() => { hint.remove(); }, 6000);
+
+  function resize() {
+    canvas.width  = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  const gl = canvas.getContext('webgl');
+  if (!gl) {
+    document.body.innerHTML = '<p style="color:red;padding:20px;font-family:sans-serif">WebGL not supported in this browser.</p>';
+    return;
+  }
+
+  const prog = buildGLPrograms(gl);
+  const texCache = new Map(); // surfaceId → WebGLTexture
+
+  function getShared() {
+    try { return window.opener?.__prism || null; } catch { return null; }
+  }
+
+  function ensureTex(id) {
+    if (texCache.has(id)) return texCache.get(id);
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    texCache.set(id, tex);
+    return tex;
+  }
+
+  // Clean up textures for deleted surfaces
+  function pruneTex(shared) {
+    if (!shared) return;
+    const ids = new Set(shared.surfaces.map(s => s.id));
+    for (const [id, tex] of texCache) {
+      if (!ids.has(id)) { gl.deleteTexture(tex); texCache.delete(id); }
+    }
+  }
+
+  let pruneFrame = 0;
+
+  function render() {
+    const shared = getShared();
+    const ow = shared?.res?.w || 1920;
+    const oh = shared?.res?.h || 1080;
+    const cw = canvas.width, ch = canvas.height;
+
+    // Full canvas clear (letterbox bars)
+    gl.viewport(0, 0, cw, ch);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    if (!shared?.surfaces?.length) return;
+
+    // Compute fit viewport
+    const s = Math.min(cw / ow, ch / oh);
+    const vw = Math.round(ow * s), vh = Math.round(oh * s);
+    const vx = Math.round((cw - vw) / 2), vy = Math.round((ch - vh) / 2);
+    gl.viewport(vx, vy, vw, vh);
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    // Prune every 5 seconds
+    if (++pruneFrame % 300 === 0) pruneTex(shared);
+
+    for (const surf of shared.surfaces) {
+      if (!surf.visible) continue;
+
+      // Convert corners output-px → NDC (note Y flip)
+      const ndcCorners = surf.corners.map(([x, y]) => [
+        (x / ow) * 2 - 1,
+        1 - (y / oh) * 2,
+      ]);
+
+      if (surf.source.type === 'color') {
+        glDrawColorQuad(gl, prog, ndcCorners, hexRgba(surf.source.color, surf.opacity));
+      } else {
+        const srcEl = surf.source.type === 'video' ? shared.vids[surf.id] : shared.imgs[surf.id];
+        const ready = srcEl && (surf.source.type === 'image' ? srcEl.complete : srcEl.readyState >= 2);
+        if (!ready) continue;
+        const tex = ensureTex(surf.id);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, srcEl); }
+        catch { continue; }
+        glDrawTexQuad(gl, prog, ndcCorners, tex, surf.opacity);
+      }
+    }
+  }
+
+  (function loop() { render(); requestAnimationFrame(loop); })();
+}
+
+// ── WEBGL PROGRAMS ───────────────────────────────
+function buildGLPrograms(gl) {
+  // Solid colour quad
+  const colorProg = mkProg(gl,
+    `attribute vec2 aPos;
+     void main(){gl_Position=vec4(aPos,0.,1.);}`,
+    `precision mediump float;
+     uniform vec4 uColor;
+     void main(){gl_FragColor=uColor;}`
+  );
+
+  // Perspective-correct textured quad (projective texture coords)
+  const texProg = mkProg(gl,
+    `attribute vec2 aPos;
+     attribute vec3 aStq;
+     varying vec3 vStq;
+     void main(){gl_Position=vec4(aPos,0.,1.);vStq=aStq;}`,
+    `precision mediump float;
+     uniform sampler2D uTex;
+     uniform float uOpacity;
+     varying vec3 vStq;
+     void main(){
+       vec2 uv=vStq.xy/vStq.z;
+       if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.)discard;
+       vec4 c=texture2D(uTex,uv);
+       gl_FragColor=vec4(c.rgb,c.a*uOpacity);
+     }`
+  );
+
+  return { color: colorProg, tex: texProg };
+}
+
+function mkProg(gl, vsrc, fsrc) {
+  function mkShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+      console.error('Shader error:', gl.getShaderInfoLog(s));
+    return s;
+  }
+  const p = gl.createProgram();
+  gl.attachShader(p, mkShader(gl.VERTEX_SHADER, vsrc));
+  gl.attachShader(p, mkShader(gl.FRAGMENT_SHADER, fsrc));
+  gl.linkProgram(p);
+  return p;
+}
+
+const UV_CORNERS = [[0,0],[1,0],[1,1],[0,1]];
+
+function glDrawColorQuad(gl, prog, corners, rgba) {
+  const pos = [0,1,2,0,2,3].flatMap(i => corners[i]);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.DYNAMIC_DRAW);
+  gl.useProgram(prog.color);
+  const aPos = gl.getAttribLocation(prog.color, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+  gl.uniform4fv(gl.getUniformLocation(prog.color, 'uColor'), rgba);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.deleteBuffer(buf);
+}
+
+function glDrawTexQuad(gl, prog, corners, tex, opacity) {
+  // Compute homography H: UV unit-square → NDC corners
+  const H = computeH(UV_CORNERS, corners);
+
+  // Projective texture coords at each UV corner:
+  // stq = [u*w, v*w, w] where w = H[6]*u + H[7]*v + H[8]
+  // Linear interpolation of stq in screen-space + per-fragment division = perspective correct
+  const stq = UV_CORNERS.map(([u, v]) => {
+    const w = H[6]*u + H[7]*v + H[8];
+    return [u*w, v*w, w];
+  });
+
+  // Interleaved vertex data: [px, py, s, t, q]
+  const verts = [0,1,2,0,2,3].flatMap(i => [...corners[i], ...stq[i]]);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
+
+  gl.useProgram(prog.tex);
+  const stride = 5 * 4;
+  const aPos = gl.getAttribLocation(prog.tex, 'aPos');
+  const aStq = gl.getAttribLocation(prog.tex, 'aStq');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, stride, 0);
+  gl.enableVertexAttribArray(aStq);
+  gl.vertexAttribPointer(aStq, 3, gl.FLOAT, false, stride, 8);
+
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.uniform1i(gl.getUniformLocation(prog.tex, 'uTex'), 0);
+  gl.uniform1f(gl.getUniformLocation(prog.tex, 'uOpacity'), opacity);
+
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.deleteBuffer(buf);
+}
+
+function hexRgba(hex, a = 1) {
+  hex = hex.replace('#', '');
+  if (hex.length === 3) hex = hex.split('').map(c=>c+c).join('');
+  return [
+    parseInt(hex.slice(0,2),16)/255,
+    parseInt(hex.slice(2,4),16)/255,
+    parseInt(hex.slice(4,6),16)/255,
+    a,
+  ];
+}
+
+// ════════════════════════════════════════════════
+// MODE DETECTION — runs last so all let/const are initialised
+// ════════════════════════════════════════════════
+const IS_OUTPUT = window.location.hash === '#output';
+if (IS_OUTPUT) {
+  document.body.classList.add('output-mode');
+  document.getElementById('output-canvas').style.display = 'block';
+  initOutput();
+} else {
+  document.getElementById('editor').style.display = 'flex';
+  initEditor();
+}
+</script>
+</body>
+</html>
